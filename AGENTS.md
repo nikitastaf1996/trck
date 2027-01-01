@@ -130,10 +130,10 @@ The workflow lives at `.github/workflows/build-apk.yml`. It:
 2. Sets up JDK 17 (Temurin) + Android SDK 35 + NDK 27.1.12297006.
 3. Sets up Node 22 LTS (React Native 0.86 requires Node ≥ 22.11.0).
 4. Runs `npm ci` for deterministic JS dep install.
-5. Generates the standard Android `debug.keystore` on the runner (the
-   repo's `.gitignore` excludes keystores, so this is needed for every
-   fresh build).
-6. Runs `./gradlew assembleRelease --no-daemon --stacktrace`.
+5. Verifies the committed `android/app/debug.keystore` is present (it is no
+   longer generated — see *Signing (O3)*).
+6. Runs `./gradlew assembleRelease --no-daemon --stacktrace` (with
+   `set -o pipefail`, so a Gradle failure is not masked by `| tee`).
 7. If the release build fails, falls back to `assembleDebug` (more
    forgiving — no ProGuard, no minification).
 8. Uploads both the APK (as `trck-apk` artifact, 30-day retention) and
@@ -141,10 +141,12 @@ The workflow lives at `.github/workflows/build-apk.yml`. It:
 9. Fails the run only if **no APK at all** was produced.
 10. **Stages the APK** as `trck-latest.apk` (stable filename so the
     release asset URL never changes between pushes).
-11. **Publishes / updates** the rolling `latest` prerelease via
-    `softprops/action-gh-release@v2`, attaching `trck-latest.apk` and
-    refreshing the release body with the new commit SHA + push timestamp
-    + run URL.
+11. **Reports the signing identity** (`apksigner --print-certs`) and the APK
+    SHA-256, so a change in either is visible in the log.
+12. **Publishes / updates** the rolling `latest` prerelease and a pinned
+    `vX.Y.Z` release (version from `package.json`) via
+    `softprops/action-gh-release@v2`, refreshing the release body with the new
+    commit SHA, run URL and SHA-256.
 
 Steps 10–11 only run on `push` events to `main` (not on
 `workflow_dispatch` manual runs). They require `permissions: contents: write`
@@ -216,15 +218,20 @@ modifying any files.
    ```bash
    npm install
    npx tsc --noEmit          # TypeScript typecheck
-   npx jest                   # 39 tests
+   npx jest                   # 292 tests
    npx eslint .               # lint
    ```
-   (The GitHub Actions workflow does NOT run these — only the APK build.
-   If you skip them and TS/jest fails, the Gradle build will still
-   succeed but the app will crash at runtime on a type or test error.)
-3. **Bump `versionCode`** in `android/app/build.gradle` (O25). Android
-   refuses sideloaded-APK upgrades when `versionCode` does not strictly
-   increase.
+   The separate **Tests** workflow (`.github/workflows/test.yml`) runs
+   `tsc --noEmit`, Jest and the Kotlin unit tests on every push/PR, but it
+   does **not** gate `build-apk.yml` — the two workflows run in parallel, so a
+   failing test does not stop an APK from being published. Run these locally
+   before pushing.
+3. **Bump `version`** in `package.json` (it is the single source of truth for
+   `versionName`; `android/app/build.gradle` reads it) **and bump
+   `versionCode`** in `android/app/build.gradle` (O25). Android refuses
+   sideloaded-APK upgrades when `versionCode` does not strictly increase.
+   A `vX.Y.Z` release is published automatically from the `package.json`
+   version.
 4. **Commit and push** to `main`:
    ```bash
    git add -A
@@ -290,22 +297,47 @@ cd android
 
 ## Signing (O3)
 
-The release APK is signed with the **debug keystore** — the same one used
-for debug builds. This is intentional for the user's personal sideloading
-use case.
+The release APK is signed with a **debug-grade key that is committed to the
+repo** at `android/app/debug.keystore` (storepass/keypass `android`, alias
+`androiddebugkey`, PKCS12). This is intentional for a personal sideload app.
 
-- The debug keystore is **not** in version control (O4 — in `.gitignore`).
-  The GitHub Actions workflow generates a fresh one per run via `keytool`
-  with the standard Android debug cert DN
-  (`CN=Android Debug,O=Android,C=US`), so APKs built by Actions will
-  install over APKs built locally (same cert DN → same signing identity).
-- The signing certificate differs between machines. If you switch
-  machines or build with a different `keytool` config, the user must
-  uninstall the old APK first.
-- Before wider distribution (Play Store, F-Droid), generate a real
-  keystore and configure `signingConfigs.release` in `build.gradle`.
+**Why it is committed.** Android identifies an app's publisher by the signing
+**key pair**, not by the certificate's DN. The old setup kept the keystore
+gitignored and ran `keytool -genkeypair` on every CI run, which produced a new
+random key pair each time — same `CN=Android Debug` DN, different identity.
+Consecutive builds therefore could not upgrade each other: installing build N+1
+over build N failed with
 
----
+> signatures with which this package was created do not match
+
+and the only way to install was to uninstall first — which on this app means
+**losing the recordings**. Verified directly: running the workflow's exact
+`keytool` command twice yields certificates `9790E5EF…` and `16C7853B…`.
+
+**Consequences of the current setup:**
+
+- Every build — CI or local, any machine — shares one signing identity, so
+  updates install in place and keep user data. The certificate is
+  `9b:96:59:f9:fc:b8:6a:88:1a:f9:a0:74:1c:f9:89:d7:50:b4:0b:3e:c3:16:73:7f:47:d2:41:fb:67:dd:57:87`
+  (`CN=trck`). The "Report signing identity" CI step prints it on every run so a
+  drift is visible immediately.
+- **Do not delete or regenerate `debug.keystore`.** Replacing it breaks
+  upgrade-in-place for every existing install (one forced uninstall). The
+  workflow checks for its presence and fails loudly rather than silently
+  falling back to a throwaway key.
+- `.gitignore` still ignores `*.keystore` and `*.jks`; the single negation at the
+  bottom un-ignores only `android/app/debug.keystore`. A *real* release key can
+  still not be committed by accident.
+- **One-time cost:** builds up to and including v1.4.0 were signed with
+  throwaway per-run keys. Installing v1.4.1 over one of those requires
+  uninstalling first (recordings already saved in `Downloads/trck/` are files on
+  disk and survive, but in-app state does not).
+- **Trade-off:** the private key is public in a public repo, so anyone could
+  sign an APK with this identity. Acceptable for a personal app where you only
+  install your own builds; it does mean the signature is not an authenticity
+  guarantee.
+- Before wider distribution (Play Store, F-Droid), generate a real private
+  keystore and point `signingConfigs.release` at it.
 
 ## Architecture notes (for stability)
 

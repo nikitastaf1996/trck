@@ -112,27 +112,24 @@ jobs:
           key: gradle-test-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
           restore-keys: gradle-test-${{ runner.os }}-
 
-      - name: Generate debug keystore (Gradle needs it for BuildConfig)
-        working-directory: android/app
+      - name: Verify signing keystore is present
+        # Committed, not generated — see AGENTS.md "Signing (O3)". Gradle's debug
+        # signingConfig references it even for unit-test variants.
         run: |
-          if [ ! -f debug.keystore ]; then
-            keytool -genkeypair \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
-            echo "✓ Generated debug.keystore"
-          else
-            echo "✓ debug.keystore already exists"
+          if [ ! -f android/app/debug.keystore ]; then
+            echo "::error::android/app/debug.keystore is missing."
+            exit 1
           fi
+          echo "✓ Stable signing keystore present"
 
       - name: Run Kotlin unit tests (testDebugUnitTest)
         working-directory: android
-        run: ./gradlew testDebugUnitTest --no-daemon --stacktrace --continue 2>&1 | tee test.log
+        # `set -o pipefail` is load-bearing here: without it the pipeline's exit
+        # code is tee's (always 0), so failing Kotlin tests could never fail this
+        # job — the step reported success regardless of the test results.
+        run: |
+          set -o pipefail
+          ./gradlew testDebugUnitTest --no-daemon --stacktrace --continue 2>&1 | tee test.log
 
       - name: Upload test log (always)
         if: always()

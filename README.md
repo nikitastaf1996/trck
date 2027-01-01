@@ -38,7 +38,9 @@ and saves them as `.gpx` files to the public `Downloads/trck/` folder.
 
 ## Current status
 
-**v1.4.0** — JS state collapsed into two Zustand stores.
+**v1.4.1** — stable signing key (updates install in place) + version single
+source of truth. Before that, **v1.4.0** — JS state collapsed into two Zustand
+stores.
 APKs are built and auto-published by GitHub Actions on every push to
 `main`; the latest build is always available at the stable URL
 [`…/releases/download/latest/trck-latest.apk`](https://github.com/nikitastaf1996/trck/releases/download/latest/trck-latest.apk).
@@ -47,10 +49,10 @@ Workflow artifacts (for older builds and Gradle build logs) live on the
 
 | Metric | Value |
 |---|---|
-| `versionCode` | 6 |
-| `versionName` | 1.4.0 |
+| `versionCode` | 7 |
+| `versionName` | 1.4.1 |
 | APK size | ~24 MB (varies slightly per build) |
-| TypeScript tests | see TESTING.md |
+| TypeScript tests | 292 (see TESTING.md) |
 | Kotlin files | 26 |
 | TypeScript files | see `src/` |
 
@@ -108,6 +110,20 @@ sharing mutable state through back-references. See
 
 GPX files will appear under `Downloads/trck/`.
 
+### Updating an existing install
+
+From **v1.4.1** onward every build (CI or local) is signed with the same key
+committed at `android/app/debug.keystore`, so downloading a newer APK and
+installing it **over** the existing app works and keeps your settings. You do
+not need to uninstall.
+
+**One-time exception:** builds up to and including v1.4.0 were signed with a
+throwaway key that CI regenerated on every run, so they are not compatible with
+each other or with v1.4.1. If Android reports *"signatures with which this
+package was created do not match"*, uninstall once, install v1.4.1+, and future
+updates will go straight in. GPX files already exported to `Downloads/trck/`
+are plain files on disk and are never affected.
+
 ## How to build
 
 The canonical build path is GitHub Actions — see
@@ -130,8 +146,10 @@ cd android
 
 Requires JDK 17 (or 21), Android SDK (platform-tools, android-35,
 build-tools 35.0.0, NDK 27.1.12297006), and Node.js 22+. The debug
-keystore is generated automatically by the GitHub Actions workflow; for
-local builds, generate it once with `keytool` (see AGENTS.md → Signing).
+the signing keystore is committed to the repo
+(`android/app/debug.keystore`), so CI and local builds share one signing
+identity and each new APK upgrades the previous install. Do not delete or
+regenerate it — see [AGENTS.md → Signing (O3)](./AGENTS.md#signing-o3).
 
 ## Tech stack
 

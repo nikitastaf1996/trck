@@ -36,15 +36,16 @@ android/app/build/
 android/app/.cxx/
 android/**/.cxx/
 android/**/build/
-android/app/debug.keystore
 android/local.properties
 *.iml
 .idea/
 local.properties
 
 # O4 — Keystores should never be tracked.
-# debug.keystore above is already covered; the patterns below catch any
-# future keystore / jks files committed by accident.
+# The patterns here catch a real release key committed by accident.
+# The one intentional exception (android/app/debug.keystore) is un-ignored
+# further below, AFTER these patterns — gitignore's last match wins, so the
+# exception must come last or it silently does nothing.
 *.jks
 
 # Node
@@ -57,6 +58,15 @@ node_modules/
 buck-out/
 \.buckd/
 *.keystore
+
+# O4 EXCEPTION — keep at the bottom so it wins over *.keystore above.
+# android/app/debug.keystore IS committed on purpose: it is the app's signing
+# identity, and it must be ONE stable key. Generating a fresh key per build
+# (the old behaviour) produced APKs that could not upgrade each other, and
+# Android then refused the update with a signature mismatch — which on this app
+# means uninstalling and losing the recordings.
+# See AGENTS.md "Signing (O3)".
+!android/app/debug.keystore
 
 # Fastlane
 **/fastlane/report.xml

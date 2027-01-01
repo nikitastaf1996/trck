@@ -1,12 +1,17 @@
 name: Build APK
 
 # Triggered on every push to main, plus manual dispatch from the Actions tab.
-# Produces a release APK signed with the debug keystore (sideloadable,
-# not Play-Store-ready — same convention as the committed apk/trck-release.apk).
+# Produces a release APK signed with the COMMITTED debug keystore at
+# android/app/debug.keystore, so every build shares one signing identity and
+# installs over the previous one (sideloadable, not Play-Store-ready).
 on:
   push:
     branches: [main, master]
   workflow_dispatch:
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -66,31 +71,28 @@ jobs:
       - name: Install JS deps
         run: npm ci
 
-      - name: Generate debug keystore
-        # The repo's .gitignore excludes android/app/debug.keystore, so it
-        # isn't committed. Generate the standard Android debug keystore on
-        # the runner before building. This produces a keystore with the
-        # same alias/password/cert DN as what `android debug.keystore` would
-        # be on a dev machine, so the release APK will install on devices
-        # that already have an older debug-signed build of the same app
-        # (same package id `com.gpsrecorder`, same cert).
-        working-directory: android/app
+      - name: Read app version
+        id: version
         run: |
-          if [ ! -f debug.keystore ]; then
-            keytool -genkeypair \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
-            echo "✓ Generated debug.keystore"
-          else
-            echo "✓ debug.keystore already exists"
+          # package.json is the single source of truth for versionName
+          # (android/app/build.gradle reads the same value).
+          VERSION=$(node -p "require('./package.json').version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "App version: v$VERSION"
+
+      - name: Verify signing keystore is present
+        # The keystore is committed (see AGENTS.md "Signing (O3)"). It used to be
+        # generated here with `keytool -genkeypair`, which produced a NEW random
+        # key pair on every run — same cert DN, different signing identity — so
+        # build N+1 could not upgrade build N and Android demanded an uninstall
+        # (losing recordings). Fail loudly instead of silently regenerating.
+        run: |
+          if [ ! -f android/app/debug.keystore ]; then
+            echo "::error::android/app/debug.keystore is missing. Restore it from git; building without it produces an APK that cannot upgrade existing installs."
+            exit 1
           fi
-          ls -la debug.keystore
+          keytool -list -keystore android/app/debug.keystore -storepass android >/dev/null
+          echo "✓ Stable signing keystore present"
 
       - name: Cache Gradle dependencies
         uses: actions/cache@v4
@@ -105,7 +107,12 @@ jobs:
         id: buildRelease
         working-directory: android
         continue-on-error: true
-        run: ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log
+        run: |
+          # pipefail: without it `| tee` replaces Gradle's exit code with tee's,
+          # so a failed release build was recorded as success and the
+          # assembleDebug fallback below never ran.
+          set -o pipefail
+          ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log
 
       - name: If release failed, try debug APK
         id: buildDebug
@@ -113,6 +120,7 @@ jobs:
         if: steps.buildRelease.outcome == 'failure'
         continue-on-error: true
         run: |
+          set -o pipefail
           echo "::warning::Release build failed; falling back to debug build"
           ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee -a build.log
 
@@ -138,38 +146,52 @@ jobs:
           compression-level: 0  # APK is already compressed
 
       - name: Verify APK exists (fail the run if no APK at all)
-        if: always()
+        id: apk
         run: |
           APK=$(ls android/app/build/outputs/apk/release/*.apk android/app/build/outputs/apk/debug/*.apk 2>/dev/null | head -1)
           if [ -z "$APK" ]; then
             echo "::error::No APK was built. Check the build-log artifact for the Gradle error."
             exit 1
           fi
-          echo "✓ APK: $APK"
+          echo "apk=$APK" >> "$GITHUB_OUTPUT"
           ls -lh "$APK"
+          SHA=$(sha256sum "$APK" | cut -d' ' -f1)
+          echo "sha256=$SHA" >> "$GITHUB_OUTPUT"
+          echo "SHA-256: $SHA"
+          case "$APK" in
+            */release/*.apk) echo "Release variant ✓" ;;
+            *) echo "::warning::Publishing a DEBUG build — the release variant failed. See the build-log artifact." ;;
+          esac
+
+      - name: Report signing identity
+        # The point of the committed keystore is that this digest is the same on
+        # every run. If it ever changes, an existing install cannot be upgraded.
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ 2>/dev/null | head -1)
+          if [ -x "${BT}apksigner" ]; then
+            "${BT}apksigner" verify --print-certs "${{ steps.apk.outputs.apk }}" | head -8
+          else
+            keytool -printcert -jarfile "${{ steps.apk.outputs.apk }}" | grep -i "Owner\|SHA256" | head -4
+          fi
+          echo "Expected keystore cert: 9b:96:59:f9:fc:b8:6a:88:1a:f9:a0:74:1c:f9:89:d7:50:b4:0b:3e:c3:16:73:7f:47:d2:41:fb:67:dd:57:87"
 
       - name: Print download instructions
         if: always()
         run: |
           echo "::notice::Run URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-          echo "::notice::If 'trck-apk' artifact exists, download it from the run page."
+          echo "::notice::Artifact 'trck-apk' also holds this APK for 30 days."
 
       # -----------------------------------------------------------------
-      # Auto-publish a rolling "latest" prerelease on every push to main.
-      # The release is overwritten (same tag, same asset name) so users
-      # always have one stable URL to the freshest APK:
-      #   https://github.com/<owner>/<repo>/releases/download/latest/trck-latest.apk
+      # Two release channels:
+      #   latest  — rolling prerelease, stable URL, overwritten every push
+      #   vX.Y.Z  — pinned, immutable, from package.json version
       # -----------------------------------------------------------------
-      - name: Stage APK for release
+      - name: Stage release assets
         if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
-          APK=$(ls android/app/build/outputs/apk/release/*.apk android/app/build/outputs/apk/debug/*.apk 2>/dev/null | head -1)
-          if [ -z "$APK" ]; then
-            echo "::error::No APK to publish"
-            exit 1
-          fi
-          cp "$APK" trck-latest.apk
-          ls -lh trck-latest.apk
+          cp "${{ steps.apk.outputs.apk }}" trck-latest.apk
+          cp "${{ steps.apk.outputs.apk }}" "trck-v${{ steps.version.outputs.version }}.apk"
+          ls -lh trck-*.apk
 
       - name: Publish / update rolling 'latest' prerelease
         if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -183,12 +205,53 @@ jobs:
 
             Auto-published from the most recent push to `main`.
 
+            - **Version:** ${{ steps.version.outputs.version }}
             - **Commit:** [`${{ github.sha }}`](https://github.com/${{ github.repository }}/commit/${{ github.sha }})
-            - **Pushed:** ${{ github.event.head_commit.timestamp }}
             - **Run:** https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+            - **SHA-256:** `${{ steps.apk.outputs.sha256 }}`
 
-            This release is overwritten on every push.
+            Stable download URL (overwritten on every push):
+            `https://github.com/${{ github.repository }}/releases/download/latest/trck-latest.apk`
+
+            Signed with the committed debug keystore, so this build installs
+            over any previous build from v1.4.1 onward without uninstalling.
           files: |
             trck-latest.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish pinned release (vX.Y.Z)
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.version }}
+          name: trck v${{ steps.version.outputs.version }}
+          prerelease: false
+          generate_release_notes: true
+          body: |
+            ## trck v${{ steps.version.outputs.version }}
+
+            - **Commit:** [`${{ github.sha }}`](https://github.com/${{ github.repository }}/commit/${{ github.sha }})
+            - **Run:** https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+            - **SHA-256:** `${{ steps.apk.outputs.sha256 }}`
+
+            Download: `https://github.com/${{ github.repository }}/releases/download/v${{ steps.version.outputs.version }}/trck-v${{ steps.version.outputs.version }}.apk`
+          files: |
+            trck-v${{ steps.version.outputs.version }}.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Summary
+        if: success()
+        run: |
+          {
+            echo "## trck build"
+            echo ""
+            echo "- Version: **v${{ steps.version.outputs.version }}**"
+            echo "- APK: \`${{ steps.apk.outputs.apk }}\`"
+            echo "- SHA-256: \`${{ steps.apk.outputs.sha256 }}\`"
+            echo "- Signing key: committed \`android/app/debug.keystore\`"
+            echo ""
+            echo "[Download](https://github.com/${{ github.repository }}/releases/download/latest/trck-latest.apk)"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -7,6 +7,81 @@ source code have been moved here so the code stays readable while the
 
 ---
 
+## v1.4.1 (2027-01-01) — stable signing key, honest CI gates
+
+### Summary
+
+The APKs this repo published could not upgrade each other. Not because the
+build was broken — it was green — but because of *which key* signed them.
+
+`.gitignore` excluded keystores (O4), so both workflows ran
+`keytool -genkeypair` on every run. That creates a **new random key pair**
+each time. The certificate DN was always the familiar
+`CN=Android Debug,O=Android,C=US`, and `AGENTS.md` read that as "same signing
+identity", but Android matches on the key pair, not the DN. Two consecutive
+builds therefore had two different certificates, and installing the newer one
+over the older failed with *"signatures with which this package was created do
+not match"*. The only workaround was uninstall-then-install — which on a GPS
+recorder is the worst possible failure mode, because it wipes in-app state and
+invites losing an un-exported recording.
+
+Confirmed by running the workflow's own command twice in a row:
+
+```
+run 1 -> cert SHA-256 9790E5EFF7BBF0B6...
+run 2 -> cert SHA-256 16C7853BD9DFB2CD...   # same DN, different identity
+```
+
+### Changed
+
+- **`android/app/debug.keystore` is committed** (PKCS12, storepass/keypass
+  `android`, alias `androiddebugkey`, `CN=trck`). Certificate
+  `9b96:59:f9:fc:b8:6a:88:1a:f9:a0:74:1c:f9:89:d7:50:b4:0b:3e:c3:16:73:7f:47:d2:41:fb:67:dd:57:87`.
+  One key now signs every build, on every machine, so updates install in place.
+- `.gitignore` keeps ignoring `*.keystore` / `*.jks` and adds a **single scoped
+  negation** for that file, placed last so it actually wins (gitignore's final
+  match decides — a negation above `*.keystore` silently does nothing, which is
+  how the first attempt failed here).
+- **`build-apk.yml`:** the keystore-generation step is replaced by a presence
+  check that fails the build loudly instead of quietly producing an
+  incompatible APK. Added `set -o pipefail` to both Gradle invocations, an APK
+  SHA-256 + `apksigner` certificate report, a pinned `vX.Y.Z` release alongside
+  the rolling `latest`, a `Read app version` step, and a
+  `concurrency` group that cancels superseded runs.
+- **`test.yml`:** `set -o pipefail` on the Kotlin test run. This one is
+  load-bearing: the step was `./gradlew testDebugUnitTest ... | tee test.log`,
+  and a pipeline without `pipefail` reports **tee's** exit code, so failing
+  Kotlin tests could never fail the job. Every green "JUnit + Robolectric"
+  badge on `main` is therefore unverified as a gate — the tests ran, but their
+  result was ignored.
+- **Version single source of truth:** `package.json` is now `1.4.1` and
+  `android/app/build.gradle` reads `versionName` from it instead of hardcoding a
+  second copy (the two had drifted: `package.json` said `0.0.1`).
+  `versionCode` 6 → 7 (O25 — still manual, it must strictly increase).
+- **Docs corrected:** `AGENTS.md` "Signing (O3)" rewritten to describe the
+  committed key and *why*, the stale claim that CI "does NOT run" tsc/jest (the
+  separate Tests workflow has run them since), and the "39 tests" figure
+  (292 today).
+
+### Compatibility note
+
+Uninstalling is required **once** to move from any pre-1.4.1 build, because the
+old per-run keys are unrecoverable — the runners' keystores are gone. After this
+release, no further uninstall is ever needed. Exported GPX files in
+`Downloads/trck/` are unaffected throughout.
+
+### Not done
+
+- The key is public by construction (public repo). That is the accepted
+  trade-off for a personal sideload app, and it means the signature is not an
+  authenticity guarantee. A Play Store / F-Droid release needs a private key.
+- `build-apk.yml` still does not wait on the Tests workflow; they run in
+  parallel. Gating the publish on tests is a one-line `needs:` change if you
+  want it.
+
+
+---
+
 ## v1.4.0 (2026-07-23) — JS state architecture refactor
 
 ### Summary
