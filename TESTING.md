@@ -99,6 +99,15 @@ a real device or emulator. The pure-JVM tests (TrackMath, GpsPoint,
 SegmentedBuffer, AutoPauseGapControllerConstants, etc.) run on a stock
 JDK without Robolectric.
 
+Robolectric boots the manifest's `application` class before every test.
+The app's `MainApplication.onCreate()` calls `loadReactNative(this)`,
+which needs the RN runtime and throws `NullPointerException` under
+Robolectric — that alone errored out every Robolectric test. Unit tests
+do not need the RN host, so `android/app/src/test/resources/
+robolectric.properties` sets `application=android.app.Application`. If a
+test ever does need the real one, override it locally with
+`@Config(application = MainApplication::class)`.
+
 Test HTML reports are at:
 `android/app/build/reports/tests/testDebugUnitTest/index.html`
 

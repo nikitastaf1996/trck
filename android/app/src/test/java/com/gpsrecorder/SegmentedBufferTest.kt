@@ -94,14 +94,16 @@ class SegmentedBufferTest {
         buf.appendPointToCurrentSegment(pt(timeMs = 5_000L))
         buf.appendPointToCurrentSegment(pt(timeMs = 6_000L))
         val snap = buf.segmentsSnapshot()
-        // 3 finalized + 1 (non-empty) current.
-        assertEquals(4, snap.size)
+        // Two createNewSegment() calls finalize seg1 and seg2; seg3 is still
+        // the live segment, so the snapshot is 2 finalized + 1 current = 3
+        // (the original expected 4 by counting a segment that was never
+        // created — there are only 6 appended points, not 9).
+        assertEquals(3, snap.size)
         assertEquals(2, snap[0].size)
         assertEquals(1, snap[1].size)
         assertEquals(3, snap[2].size)
-        assertEquals(3, snap[3].size)
-        // Total = 2 + 1 + 3 + 3 = 9.
-        assertEquals(9, buf.totalPointCount())
+        // Total = 2 + 1 + 3 = 6.
+        assertEquals(6, buf.totalPointCount())
     }
 
     @Test

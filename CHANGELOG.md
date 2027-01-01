@@ -7,6 +7,82 @@ source code have been moved here so the code stays readable while the
 
 ---
 
+## v1.4.2 (2027-01-01) — the Kotlin suite was not compiling
+
+### Summary
+
+v1.4.1 made the Kotlin job report its real exit code. The first honest run went
+**red**, and stayed red for a second reason: `:app:compileDebugUnitTestKotlin`
+**failed outright**. The job had never been green — since the tests stopped
+compiling, `| tee` printed the failure and the workflow reported success.
+Once it compiled, **150 tests ran and 61 failed**.
+
+Four independent causes. In every case the *production* code was right and the
+test was wrong; nothing here changes app behaviour.
+
+### Fixed (tests)
+
+- **`MainApplication` crashed every Robolectric test — 53 failures from one
+  line.** Robolectric boots the manifest's `application`, and
+  `MainApplication.onCreate()` calls `loadReactNative(this)`, which needs the RN
+  runtime and throws `NullPointerException` (`MainApplication.kt:25`). Both
+  `GpxIOTest` and `GpxPostProcessorsTest` therefore errored before executing a
+  single assertion. New `android/app/src/test/resources/robolectric.properties`
+  sets `application=android.app.Application`; a test that really wants the RN
+  host can override it with `@Config(application = MainApplication::class)`.
+- **`GapPauseRaceTest`: 3 tests used `lastFixTimeMs = 0L` to mean "very stale",**
+  but `0` is the *"no fix has ever arrived"* sentinel (O12) — production
+  (`AutoPauseGapController.checkGapWatchdog`, and the test harness mirroring it)
+  returns "do not fire" for `lastFixTimeMs <= 0`. The tests asserted the exact
+  opposite of what they documented. They now anchor on a real fix timestamp and
+  derive `sinceLast` from it. Side effect worth noting: the grace-window test's
+  *negative* half (`watchdogWouldFire(29_999)` → false) had been passing
+  **vacuously** — the `lastFixTimeMs <= 0` guard short-circuited before the grace
+  window was ever consulted, so that assertion never tested grace at all. It does
+  now.
+- **`SegmentedBufferTest` miscounted its own fixture.** Two `createNewSegment()`
+  calls finalize two segments and leave the third live, so the snapshot is
+  2 + 1 = **3** groups containing **6** points; the test expected 4 groups and 9
+  points, i.e. a segment that was never created and three points never appended.
+- **`TrackMathTest` asserted the wrong bearing convention (4 tests).** It expected
+  due-east = 0 / due-north = +π/2 — `atan2` measured counter-clockwise from the
+  east axis. `TrackMath.bearingRad` implements the standard geodesic *initial
+  bearing* named in its KDoc: clockwise from true north, N = 0, E = +π/2,
+  S = ±π, W = −π/2. Compass is the correct convention for a GPS app, so the tests
+  were corrected. `bearingRad` has no production caller today, so nothing
+  downstream is affected either way.
+- From the preceding commit that repaired compilation:
+  `AutoPauseGapControllerConstantsTest` referenced `SPEED_THRESHOLD_MPS` /
+  `DISPLACEMENT_THRESHOLD_M`, which had become user settings; `GpsPointTest` had a
+  file-private `assertTrue(message, condition)` helper shadowing JUnit's while
+  calling the single-argument form (and no import); `SegmentedBufferTest` called
+  `clear()` on the read-only element type of `segmentsSnapshot()`;
+  `GpxPostProcessorsTest` had the typo `GAUUSSIAN_SIGMA`.
+
+### Changed (production, behaviour-preserving)
+
+- The auto-pause prefs keys and defaults were inline literals duplicated between
+  `GpsRecorderSettings` and `SettingsBridge` — a rename in one place would make
+  the settings screen silently stop affecting the algorithm. Named once in
+  `GpsRecorderSettings` (`KEY_AUTO_PAUSE_*`, `DEFAULT_AUTO_PAUSE_*`, matching the
+  existing `DEFAULT_RADIAL_DISTANCE_THRESHOLD_M` convention). The defaults are
+  `Double` deliberately: `SettingsBridge` hands these values to JS, and
+  `0.35f.toDouble()` is `0.3499999940395355`, which would put a number the user
+  never typed on the settings screen. The native `Float` getters convert at their
+  own boundary via `.toFloat()`.
+- New test asserting both sides use the same prefs key strings, so that class of
+  bug fails loudly instead of silently.
+- `versionCode` 7 → 8, `package.json` 1.4.1 → 1.4.2 (O25). Bumped not for a
+  behaviour change but because `latest` and the pinned `v1.4.1` asset currently
+  share a `versionName` while having different bytes.
+
+### Compatibility
+
+No user-visible change, and **no uninstall needed from 1.4.1**: same signing key,
+strictly higher `versionCode`, so it upgrades in place.
+
+---
+
 ## v1.4.1 (2027-01-01) — stable signing key, honest CI gates
 
 ### Summary

@@ -15,7 +15,7 @@ import kotlin.math.abs
  *   - haversineMeters: known distances (e.g. Moscow → St Petersburg ≈ 635 km).
  *   - haversineMeters: zero distance for identical points.
  *   - haversineMeters: symmetry — distance(A, B) === distance(B, A).
- *   - bearingRad: due-east bearing is 0 (due north is +π/2).
+ *   - bearingRad: compass convention — due north is 0, due east is +π/2.
  *   - crossTrackDistanceM: zero when P lies on the a→b segment.
  *   - crossTrackDistanceM: zero for the degenerate-segment case (a == b).
  *   - crossTrackDistanceM: roughly equals the perpendicular distance for
@@ -101,34 +101,38 @@ class TrackMathTest {
     // ------------------------------------------------------------------
 
     @Test
-    fun bearing_fromEquatorPointToDueEast_isZero() {
-        // From (0, 0) to (0, 1) — due east. The bearingRad helper returns
-        // 0 for due east (because atan2(0, 1) = 0 in the (y, x) convention
-        // used by TrackMath).
+    fun bearing_fromEquatorPointToDueEast_isHalfPi() {
+        // From (0, 0) to (0, 1) — due east. TrackMath.bearingRad implements
+        // the standard geodesic initial bearing (see its KDoc): clockwise from
+        // true north, so north = 0, east = +π/2, south = ±π, west = −π/2.
+        // These tests previously asserted the atan2-from-the-east-axis
+        // convention instead, which is a different function; they were never
+        // executed (testDebugUnitTest could not compile) so the mismatch stayed
+        // hidden. Production is the correct one for a GPS app.
         val b = TrackMath.bearingRad(0.0, 0.0, 0.0, 1.0)
-        assertEquals(0.0, b, 0.0001)
-    }
-
-    @Test
-    fun bearing_fromEquatorPointToDueNorth_isHalfPi() {
-        // From (0, 0) to (1, 0) — due north. Bearing = π/2.
-        val b = TrackMath.bearingRad(0.0, 0.0, 1.0, 0.0)
         assertEquals(Math.PI / 2, b, 0.0001)
     }
 
     @Test
-    fun bearing_fromEquatorPointToDueWest_isPlusOrMinusPi() {
-        // From (0, 0) to (0, -1) — due west. Bearing = ±π (atan2 returns
-        // π for negative x).
-        val b = TrackMath.bearingRad(0.0, 0.0, 0.0, -1.0)
-        assertTrue("bearing should be near π or -π, was $b", abs(abs(b) - Math.PI) < 0.0001)
+    fun bearing_fromEquatorPointToDueNorth_isZero() {
+        // From (0, 0) to (1, 0) — due north. Compass bearing = 0.
+        val b = TrackMath.bearingRad(0.0, 0.0, 1.0, 0.0)
+        assertEquals(0.0, b, 0.0001)
     }
 
     @Test
-    fun bearing_fromEquatorPointToDueSouth_isMinusHalfPi() {
-        // From (0, 0) to (-1, 0) — due south. Bearing = -π/2.
-        val b = TrackMath.bearingRad(0.0, 0.0, -1.0, 0.0)
+    fun bearing_fromEquatorPointToDueWest_isMinusHalfPi() {
+        // From (0, 0) to (0, -1) — due west. Compass bearing = -π/2.
+        val b = TrackMath.bearingRad(0.0, 0.0, 0.0, -1.0)
         assertEquals(-Math.PI / 2, b, 0.0001)
+    }
+
+    @Test
+    fun bearing_fromEquatorPointToDueSouth_isPlusOrMinusPi() {
+        // From (0, 0) to (-1, 0) — due south. Compass bearing = ±π (atan2
+        // picks the sign of the zero component, so accept either).
+        val b = TrackMath.bearingRad(0.0, 0.0, -1.0, 0.0)
+        assertTrue("bearing should be near π or -π, was $b", abs(abs(b) - Math.PI) < 0.0001)
     }
 
     @Test

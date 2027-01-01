@@ -219,11 +219,15 @@ class GapPauseRaceTest {
         // isAutoPaused=false and lastResumeMs, but does NOT set the grace
         // window and does NOT refresh lastFixTimeMs.
         sm.isAutoPaused = false
-        sm.lastFixTimeMs = 0L   // stale — last updated 25 s ago
+        // Must be a NON-ZERO past timestamp: `lastFixTimeMs <= 0` is the
+        // "no fix has ever arrived" sentinel (O12), which suppresses the
+        // watchdog outright. Using 0 here to mean "very stale" made this
+        // test assert the opposite of what it documents.
+        sm.lastFixTimeMs = 1L   // stale — a fix arrived, long ago
         sm.autoPauseResumeGraceUntilMs = 0L  // ← no grace window
 
-        // Tick at t = 25_001ms (1 ms after resume). sinceLast = 25_001ms,
-        // which exceeds GAP_THRESHOLD_MS. The watchdog fires falsely.
+        // Tick at t = 25_001ms. sinceLast = 25_000ms > 15_000ms threshold,
+        // so the watchdog fires falsely.
         val tickTime = 25_001L
         assertTrue(
             "Pre-Task-1 behaviour: watchdog fires falsely on stale lastFixTimeMs" +
@@ -321,7 +325,9 @@ class GapPauseRaceTest {
     @Test
     fun watchdog_doesNotFire_whileInsideGraceWindow() {
         val sm = GapPauseStateMachine(gapThresholdMs)
-        sm.lastFixTimeMs = 0L // very stale
+        // Non-zero: 0 would hit the "no fix yet" suppression and make the
+        // grace-window assertions below pass vacuously.
+        sm.lastFixTimeMs = 1L // very stale, but a fix did arrive
         sm.autoPauseResumeGraceUntilMs = 30_000L // grace covers t < 30 s
 
         // Tick at t = 29_999ms (1 ms before grace expires) — even though
@@ -347,18 +353,21 @@ class GapPauseRaceTest {
     @Test
     fun watchdog_fires_whenSinceLastStrictlyExceedsGapThresholdMs() {
         val sm = GapPauseStateMachine(gapThresholdMs)
-        sm.lastFixTimeMs = 0L
+        // Anchor the clock on a real fix time so `sinceLast` is exactly what
+        // the boundary test claims, instead of relying on the 0 sentinel.
+        val lastFix = 1_000_000L
+        sm.lastFixTimeMs = lastFix
         sm.autoPauseResumeGraceUntilMs = 0L // grace expired
 
         // sinceLast = 15_000ms exactly → NOT > 15_000 → no fire.
         assertFalse(
             "watchdog must NOT fire when sinceLast == gapThresholdMs (boundary, strict >)",
-            sm.watchdogWouldFire(15_000L)
+            sm.watchdogWouldFire(lastFix + gapThresholdMs)
         )
         // sinceLast = 15_001ms → > 15_000 → fire.
         assertTrue(
             "watchdog must fire when sinceLast = gapThresholdMs + 1 (strict >)",
-            sm.watchdogWouldFire(15_001L)
+            sm.watchdogWouldFire(lastFix + gapThresholdMs + 1L)
         )
     }
 

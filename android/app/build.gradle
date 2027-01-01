@@ -104,7 +104,11 @@ android {
         // (JS state-architecture refactor to two Zustand stores + the
         // 2026-10-17 code-review fixes. Completes the deferred bump the
         // v1.4.0 CHANGELOG entry anticipated. No outward behaviour change.)
-        versionCode 7
+        // v1.4.2: bump versionCode 7 -> 8. No behaviour change; released so
+        // that `latest` stops pointing at an APK that shares a versionName with
+        // the pinned v1.4.1 asset but has different bytes (the signing fix landed
+        // in 196bf81, the test repairs in the following commits).
+        versionCode 8
         versionName appVersion
     }
 
