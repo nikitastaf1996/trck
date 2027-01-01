@@ -17,7 +17,7 @@ v1.4.1 made the Kotlin job report its real exit code. The first honest run went
 compiling, `| tee` printed the failure and the workflow reported success.
 Once it compiled, **150 tests ran and 61 failed**.
 
-Four independent causes. In every case the *production* code was right and the
+Five independent causes. In every case the *production* code was right and the
 test was wrong; nothing here changes app behaviour.
 
 ### Fixed (tests)
@@ -51,6 +51,19 @@ test was wrong; nothing here changes app behaviour.
   S = ±π, W = −π/2. Compass is the correct convention for a GPS app, so the tests
   were corrected. `bearingRad` has no production caller today, so nothing
   downstream is affected either way.
+- **`GpxPostProcessorsTest` had a degenerate Douglas-Peucker fixture.**
+  `douglasPeuckerSimplify_returnsInputListForEpsilonZero` stepped latitude while
+  holding longitude at `37.0` — eleven points lying exactly on one meridian, so
+  every interior point's cross-track distance is exactly `0.0`. DP's real
+  condition is `maxDist > epsilonM`, which is false at `epsilonM = 0.0`, so the
+  run collapsed to its two endpoints: `expected:<11> but was:<2>`. The
+  production behaviour is correct (deleting exactly-collinear points is
+  lossless); the fixture simply cannot express "zero tolerance keeps
+  everything". Both epsilon tests now share a `zigzagPoints()` fixture with
+  ~25 m of genuine curvature, which also makes the *negative*-epsilon test
+  meaningful — it had been passing on the collinear input only because
+  `0.0 > -5.0` happens to be true.
+
 - From the preceding commit that repaired compilation:
   `AutoPauseGapControllerConstantsTest` referenced `SPEED_THRESHOLD_MPS` /
   `DISPLACEMENT_THRESHOLD_M`, which had become user settings; `GpsPointTest` had a

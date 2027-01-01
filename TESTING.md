@@ -8,7 +8,7 @@ The test suite covers both halves of the codebase:
 | Layer        | Framework                 | Test runner           | Tests |
 |--------------|---------------------------|-----------------------|-------|
 | TypeScript   | Jest + react-test-renderer | `npx jest`            | 292   |
-| Kotlin       | JUnit 4 + Robolectric      | `./gradlew testDebugUnitTest` | 149 |
+| Kotlin       | JUnit 4 + Robolectric      | `./gradlew testDebugUnitTest` | 150 |
 
 Combined, the suite grew from **42 tests** (the original `format.test.ts`
 + `GapPauseRaceTest.kt`) to **≈ 441 tests** covering pure helpers, the

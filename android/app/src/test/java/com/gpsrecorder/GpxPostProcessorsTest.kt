@@ -334,20 +334,32 @@ class GpxPostProcessorsTest {
         assertEquals(2, result.size)
     }
 
+    // Both epsilon tests below must NOT use a straight-line fixture. The old
+    // one stepped latitude while holding longitude at 37.0, i.e. perfectly
+    // collinear points along a meridian: every interior point's cross-track
+    // distance is exactly 0.0, so DP's `maxDist > epsilonM` is false even at
+    // epsilonM = 0.0 and the whole run collapses to its two endpoints. That is
+    // not a bug — dropping exactly-collinear points is lossless — but it makes
+    // "epsilon 0 keeps everything" untestable. A zig-zag has real curvature, so
+    // every point must survive.
+    private fun zigzagPoints(n: Int = 11) = (0 until n).map { i ->
+        pt(
+            lat = 55.0 + i * 0.001,
+            lon = if (i % 2 == 0) 37.0 else 37.0004,
+            timeMs = i.toLong() * 1000L,
+        )
+    }
+
     @Test
     fun douglasPeuckerSimplify_returnsInputListForEpsilonZero() {
-        val pts = (0..10).map { i ->
-            pt(lat = 55.0 + i * 0.001, lon = 37.0, timeMs = i.toLong() * 1000L)
-        }
+        val pts = zigzagPoints()
         val result = GpxPostProcessors.douglasPeuckerSimplify(pts, epsilonM = 0.0)
         assertEquals(pts.size, result.size)
     }
 
     @Test
     fun douglasPeuckerSimplify_returnsInputListForNegativeEpsilon() {
-        val pts = (0..10).map { i ->
-            pt(lat = 55.0 + i * 0.001, lon = 37.0, timeMs = i.toLong() * 1000L)
-        }
+        val pts = zigzagPoints()
         val result = GpxPostProcessors.douglasPeuckerSimplify(pts, epsilonM = -5.0)
         assertEquals(pts.size, result.size)
     }
