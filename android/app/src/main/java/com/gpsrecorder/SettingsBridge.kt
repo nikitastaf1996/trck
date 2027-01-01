@@ -374,7 +374,9 @@ class SettingsBridge(private val reactContext: ReactApplicationContext) {
 
     fun setAutoPauseSpeedThresholdMps(threshold: Double, promise: Promise) {
         try {
-            settingsPrefs().edit().putString("auto_pause_speed_threshold_mps", threshold.toString()).apply()
+            settingsPrefs().edit()
+                .putString(GpsRecorderSettings.KEY_AUTO_PAUSE_SPEED_THRESHOLD_MPS, threshold.toString())
+                .apply()
             Log.i(TAG, "Auto-pause speed threshold = $threshold m/s")
             promise.resolve(threshold)
         } catch (e: Exception) {
@@ -384,8 +386,9 @@ class SettingsBridge(private val reactContext: ReactApplicationContext) {
 
     fun getAutoPauseSpeedThresholdMps(promise: Promise) {
         try {
-            val s = settingsPrefs().getString("auto_pause_speed_threshold_mps", null)
-            val v = s?.toDoubleOrNull() ?: 0.35
+            val s = settingsPrefs().getString(GpsRecorderSettings.KEY_AUTO_PAUSE_SPEED_THRESHOLD_MPS, null)
+            val v = s?.toDoubleOrNull()
+                ?: GpsRecorderSettings.DEFAULT_AUTO_PAUSE_SPEED_THRESHOLD_MPS
             promise.resolve(v)
         } catch (e: Exception) {
             promise.reject("E_SETTINGS", e.message ?: "getAutoPauseSpeedThresholdMps error", e)
@@ -394,7 +397,9 @@ class SettingsBridge(private val reactContext: ReactApplicationContext) {
 
     fun setAutoPauseDisplacementThresholdM(threshold: Double, promise: Promise) {
         try {
-            settingsPrefs().edit().putString("auto_pause_displacement_threshold_m", threshold.toString()).apply()
+            settingsPrefs().edit()
+                .putString(GpsRecorderSettings.KEY_AUTO_PAUSE_DISPLACEMENT_THRESHOLD_M, threshold.toString())
+                .apply()
             Log.i(TAG, "Auto-pause displacement threshold = $threshold m")
             promise.resolve(threshold)
         } catch (e: Exception) {
@@ -404,8 +409,9 @@ class SettingsBridge(private val reactContext: ReactApplicationContext) {
 
     fun getAutoPauseDisplacementThresholdM(promise: Promise) {
         try {
-            val s = settingsPrefs().getString("auto_pause_displacement_threshold_m", null)
-            val v = s?.toDoubleOrNull() ?: 3.5
+            val s = settingsPrefs().getString(GpsRecorderSettings.KEY_AUTO_PAUSE_DISPLACEMENT_THRESHOLD_M, null)
+            val v = s?.toDoubleOrNull()
+                ?: GpsRecorderSettings.DEFAULT_AUTO_PAUSE_DISPLACEMENT_THRESHOLD_M
             promise.resolve(v)
         } catch (e: Exception) {
             promise.reject("E_SETTINGS", e.message ?: "getAutoPauseDisplacementThresholdM error", e)

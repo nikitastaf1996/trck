@@ -48,6 +48,21 @@ object GpsRecorderSettings {
     const val KEY_DOUGLAS_PEUCKER_EPSILON_M = "douglas_peucker_epsilon_m"
 
     // ---- Defaults ----
+    // Auto-pause thresholds (user-adjustable, read by AutoPauseGapController).
+    // Named here because the same key string + default were duplicated as inline
+    // literals in SettingsBridge.kt; one source of truth keeps the JS bridge and
+    // the native algorithm from drifting apart silently.
+    const val KEY_AUTO_PAUSE_SPEED_THRESHOLD_MPS = "auto_pause_speed_threshold_mps"
+    const val KEY_AUTO_PAUSE_DISPLACEMENT_THRESHOLD_M = "auto_pause_displacement_threshold_m"
+    const val KEY_AUTO_PAUSE_WINDOW_MS = "auto_pause_window_ms"
+    // Doubles, not Floats: these exact values are also handed to JS through
+    // SettingsBridge, and 0.35f.toDouble() is 0.3499999940395355 — the settings
+    // screen would display a number the user never chose. The native getters
+    // need Float, so they convert at their own boundary.
+    const val DEFAULT_AUTO_PAUSE_SPEED_THRESHOLD_MPS = 0.35
+    const val DEFAULT_AUTO_PAUSE_DISPLACEMENT_THRESHOLD_M = 3.5
+    const val DEFAULT_AUTO_PAUSE_WINDOW_MS = 10000
+
     const val DEFAULT_RADIAL_DISTANCE_THRESHOLD_M = 5
     const val DEFAULT_TIME_SAMPLING_N = 5
     const val DEFAULT_DOUGLAS_PEUCKER_EPSILON_M = 5.0
@@ -157,16 +172,16 @@ object GpsRecorderSettings {
     // ---- Auto-pause variables (exposed to user) ----
 
     fun getAutoPauseSpeedThresholdMps(context: Context): Float {
-        val s = prefs(context).getString("auto_pause_speed_threshold_mps", null)
-        return s?.toFloatOrNull() ?: 0.35f
+        val s = prefs(context).getString(KEY_AUTO_PAUSE_SPEED_THRESHOLD_MPS, null)
+        return s?.toFloatOrNull() ?: DEFAULT_AUTO_PAUSE_SPEED_THRESHOLD_MPS.toFloat()
     }
 
     fun getAutoPauseDisplacementThresholdM(context: Context): Float {
-        val s = prefs(context).getString("auto_pause_displacement_threshold_m", null)
-        return s?.toFloatOrNull() ?: 3.5f
+        val s = prefs(context).getString(KEY_AUTO_PAUSE_DISPLACEMENT_THRESHOLD_M, null)
+        return s?.toFloatOrNull() ?: DEFAULT_AUTO_PAUSE_DISPLACEMENT_THRESHOLD_M.toFloat()
     }
 
     fun getAutoPauseWindowMs(context: Context): Long {
-        return prefs(context).getInt("auto_pause_window_ms", 10000).toLong()
+        return prefs(context).getInt(KEY_AUTO_PAUSE_WINDOW_MS, DEFAULT_AUTO_PAUSE_WINDOW_MS).toLong()
     }
 }

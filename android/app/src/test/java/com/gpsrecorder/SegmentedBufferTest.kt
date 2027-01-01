@@ -110,7 +110,14 @@ class SegmentedBufferTest {
         buf.appendPointToCurrentSegment(pt(timeMs = 1_000L, lat = 55.0))
         val snap1 = buf.segmentsSnapshot()
         // Mutate the snapshot — the buffer should be unaffected.
-        snap1[0].clear()
+        // segmentsSnapshot() returns ArrayList copies typed as the read-only
+        // List, so clear() is not on the static type; cast to reach the actual
+        // copy. That aliasing question is exactly what this test is about: if
+        // the snapshot ever becomes a live view, this mutation would empty the
+        // buffer's segment and the assertion below would fail.
+        @Suppress("UNCHECKED_CAST")
+        val firstSegment = snap1[0] as MutableList<GpsPoint>
+        firstSegment.clear()
         val snap2 = buf.segmentsSnapshot()
         assertEquals(1, snap2[0].size)
         assertEquals(55.0, snap2[0][0].lat, 0.0001)

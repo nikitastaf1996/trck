@@ -33,14 +33,32 @@ class AutoPauseGapControllerConstantsTest {
         assertEquals(10_000L, AutoPauseGapController.RAW_WINDOW_MS)
     }
 
+    // These two were compile errors: the fixed thresholds became user settings,
+    // so the controller exposes speedThreshold(context)/displacementThreshold(context)
+    // and the *defaults* live in GpsRecorderSettings. Assert the defaults there —
+    // that is the invariant the original test was protecting.
     @Test
-    fun speedThresholdMps_is0Point35Mps_about1Point26KmPerHour() {
-        assertEquals(0.35f, AutoPauseGapController.SPEED_THRESHOLD_MPS, 0.0001f)
+    fun autoPauseSpeedDefault_is0Point35Mps_about1Point26KmPerHour() {
+        assertEquals(0.35, GpsRecorderSettings.DEFAULT_AUTO_PAUSE_SPEED_THRESHOLD_MPS, 0.0001)
     }
 
     @Test
-    fun displacementThresholdM_is3Point5Meters_aboutGpsNoiseDiameter() {
-        assertEquals(3.5, AutoPauseGapController.DISPLACEMENT_THRESHOLD_M, 0.0001)
+    fun autoPauseDisplacementDefault_is3Point5Meters_aboutGpsNoiseDiameter() {
+        assertEquals(3.5, GpsRecorderSettings.DEFAULT_AUTO_PAUSE_DISPLACEMENT_THRESHOLD_M, 0.0001)
+    }
+
+    @Test
+    fun autoPauseDefaults_areSharedWithTheSettingsBridgeKeyNames() {
+        // The JS bridge and the native algorithm must read/write the same prefs
+        // keys, otherwise a user change silently does nothing.
+        assertEquals(
+            "auto_pause_speed_threshold_mps",
+            GpsRecorderSettings.KEY_AUTO_PAUSE_SPEED_THRESHOLD_MPS,
+        )
+        assertEquals(
+            "auto_pause_displacement_threshold_m",
+            GpsRecorderSettings.KEY_AUTO_PAUSE_DISPLACEMENT_THRESHOLD_M,
+        )
     }
 
     @Test
@@ -88,8 +106,10 @@ class AutoPauseGapControllerConstantsTest {
         // have to slow DOWN to resume — that's backwards.
         assertTrue(
             "HYSTERESIS_SPEED_MS (${AutoPauseGapController.HYSTERESIS_SPEED_MS}) must be > " +
-                "SPEED_THRESHOLD_MPS (${AutoPauseGapController.SPEED_THRESHOLD_MPS})",
-            AutoPauseGapController.HYSTERESIS_SPEED_MS > AutoPauseGapController.SPEED_THRESHOLD_MPS
+                "the default auto-pause speed threshold " +
+                "(${GpsRecorderSettings.DEFAULT_AUTO_PAUSE_SPEED_THRESHOLD_MPS})",
+            AutoPauseGapController.HYSTERESIS_SPEED_MS.toDouble() >
+                GpsRecorderSettings.DEFAULT_AUTO_PAUSE_SPEED_THRESHOLD_MPS
         )
     }
 

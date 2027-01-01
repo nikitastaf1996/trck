@@ -4,6 +4,7 @@ import org.junit.Test
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 
 /**
  * Unit tests for [GpsPoint] — the in-memory GPS fix data class.
@@ -136,10 +137,4 @@ class GpsPointTest {
         val p = GpsPoint(31.5, 35.5, -430.0, null, null, 0L)
         assertEquals(-430.0, p.alt!!, 0.0001)
     }
-}
-
-// Local helper — JUnit's assertTrue is in org.junit.Assert; here we add a
-// kotlin-friendly overload so the assertions read cleanly.
-private fun assertTrue(message: String, condition: Boolean) {
-    org.junit.Assert.assertTrue(message, condition)
 }

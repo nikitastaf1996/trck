@@ -382,7 +382,7 @@ class GpxPostProcessorsTest {
     @Test
     fun gaussianConstants_haveExpectedValues() {
         assertEquals(5, GpxPostProcessors.GAUSSIAN_HALF_WINDOW)
-        assertEquals(1.5, GpxPostProcessors.GAUUSSIAN_SIGMA, 0.0001)
+        assertEquals(1.5, GpxPostProcessors.GAUSSIAN_SIGMA, 0.0001)
     }
 
     // ------------------------------------------------------------------
