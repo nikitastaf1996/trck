@@ -118,7 +118,7 @@ sideloaded-APK upgrades.
 
 > **TL;DR:** Every push to `main` triggers an automatic release-APK build
 > in GitHub Actions. The APK is then **auto-published** to a rolling
-> [`latest` prerelease](https://github.com/nikitastaf1996/symmetrical-goggles/releases/tag/latest)
+> [`latest` prerelease](https://github.com/nikitastaf1996/trck/releases/tag/latest)
 > so the stable URL `…/releases/download/latest/trck-latest.apk` always
 > serves the freshest build. Workflow artifacts (`trck-apk`, `build-log`)
 > are also uploaded for build debugging and older APKs.
@@ -157,7 +157,7 @@ at the job level — without it, the release step fails with HTTP 403
 **Primary — stable URL (always freshest):**
 
 ```
-https://github.com/nikitastaf1996/symmetrical-goggles/releases/download/latest/trck-latest.apk
+https://github.com/nikitastaf1996/trck/releases/download/latest/trck-latest.apk
 ```
 
 This URL is overwritten on every push to `main`, so bookmarking it or
@@ -165,7 +165,7 @@ sharing it always serves the latest build.
 
 **Browse all releases:**
 
-1. Open https://github.com/nikitastaf1996/symmetrical-goggles/releases
+1. Open https://github.com/nikitastaf1996/trck/releases
 2. Open the **Latest Build** prerelease for the freshest APK, or any
    older versioned release for a specific version.
 3. Download the `trck-latest.apk` (or `trck-vX.Y.Z.apk`) asset attached
@@ -174,7 +174,7 @@ sharing it always serves the latest build.
 **Fallback — workflow artifacts (for build logs or APKs older than the
 `latest` release):**
 
-1. Open https://github.com/nikitastaf1996/symmetrical-goggles/actions
+1. Open https://github.com/nikitastaf1996/trck/actions
 2. Click any past **Build APK** run (green check = success).
 3. Scroll to the bottom — **Artifacts** section.
 4. Click `trck-apk` to download a `.zip` containing the APK, or
@@ -200,7 +200,7 @@ freshest build.
 
 You can also trigger a build manually without pushing code:
 
-1. Go to https://github.com/nikitastaf1996/symmetrical-goggles/actions
+1. Go to https://github.com/nikitastaf1996/trck/actions
 2. Select **Build APK** in the left sidebar.
 3. Click **Run workflow** → choose `main` branch → **Run workflow**.
 
@@ -235,10 +235,10 @@ modifying any files.
    runner, faster with Gradle cache hits). The APK is auto-published to
    the rolling `latest` prerelease when the build succeeds.
 6. **Download the APK** — either from the stable URL
-   `https://github.com/nikitastaf1996/symmetrical-goggles/releases/download/latest/trck-latest.apk`
-   or from the [Releases page](https://github.com/nikitastaf1996/symmetrical-goggles/releases/tag/latest).
+   `https://github.com/nikitastaf1996/trck/releases/download/latest/trck-latest.apk`
+   or from the [Releases page](https://github.com/nikitastaf1996/trck/releases/tag/latest).
    Workflow artifacts (older APKs, build logs) remain on the
-   [Actions tab](https://github.com/nikitastaf1996/symmetrical-goggles/actions).
+   [Actions tab](https://github.com/nikitastaf1996/trck/actions).
 7. **Sideload and test** on your phone.
 
 No more manual `./gradlew assembleRelease` + `cp` + `git add apk/` —

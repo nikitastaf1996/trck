@@ -7,14 +7,14 @@ The test suite covers both halves of the codebase:
 
 | Layer        | Framework                 | Test runner           | Tests |
 |--------------|---------------------------|-----------------------|-------|
-| TypeScript   | Jest + react-test-renderer | `npx jest`            | ~315  |
-| Kotlin       | JUnit 4 + Robolectric      | `./gradlew testDebugUnitTest` | ~80 |
+| TypeScript   | Jest + react-test-renderer | `npx jest`            | 292   |
+| Kotlin       | JUnit 4 + Robolectric      | `./gradlew testDebugUnitTest` | 149 |
 
 Combined, the suite grew from **42 tests** (the original `format.test.ts`
-+ `GapPauseRaceTest.kt`) to **≈ 395 tests** covering pure helpers, React
-hooks, presentational components, GPX parsing/formatting, the auto-pause
-state machine, the on-the-fly filter pipeline, and the post-processors
-(Gaussian smoothing + Douglas-Peucker).
++ `GapPauseRaceTest.kt`) to **≈ 441 tests** covering pure helpers, the
+Zustand stores, presentational components, GPX parsing/formatting, the
+auto-pause state machine, the on-the-fly filter pipeline, and the
+post-processors (Gaussian smoothing + Douglas-Peucker).
 
 ---
 
@@ -27,12 +27,9 @@ state machine, the on-the-fly filter pipeline, and the post-processors
 │   ├── NativeGpsRecorder.test.ts      ← TS wrapper around the native module
 │   ├── styles.test.ts                ← COLOR palette + RecordingState type
 │   ├── appStyles.test.ts             ← App.tsx's StyleSheet entries
-│   ├── hooks/
-│   │   ├── usePermissions.test.ts     ← permission + battery-opt flows
-│   │   ├── useSettings.test.ts        ← 11 settings + U15 re-entrancy guard
-│   │   ├── useGnssMonitor.test.ts     ← GNSS state + start/stop monitor
-│   │   ├── useRecordingEventHandlers.test.ts  ← 5 native event handlers
-│   │   └── useRecordingControls.test.ts       ← handleStart / handleStop
+│   ├── store/
+│   │   ├── recordingStore.test.ts    ← event reducers, syncFromNative, handleStart/Stop, permissions
+│   │   └── settingsStore.test.ts      ← SETTINGS_SPEC, toggle/step, lock check, re-entrancy, loadAll
 │   ├── components/
 │   │   ├── StartStopButton.test.tsx
 │   │   ├── ToggleRow.test.tsx
@@ -72,7 +69,7 @@ state machine, the on-the-fly filter pipeline, and the post-processors
 ```bash
 npm install
 npx jest                      # run everything
-npx jest __tests__/hooks/     # only the hook tests
+npx jest __tests__/store/     # only the store tests
 npx jest --coverage           # with coverage report
 npx tsc --noEmit              # TypeScript typecheck (not a test, but a related check)
 ```
@@ -130,17 +127,14 @@ with 7-day retention so they can be downloaded from the Actions tab.
   correctly to `NativeModules.GpsRecorder` with the right argument
   shapes; `subscribe()` returns the `EmitterSubscription`; the fallback
   no-op object is used when the native module is missing.
-- **Hooks** (TS):
-  - `usePermissions`: 15 tests — permission flow, battery-opt flow,
-    initialCheck, handleGrantPermissions.
-  - `useSettings`: 36 tests — 11 settings + 3 mirror refs + U15
-    re-entrancy + revert-on-error + clamp ranges + loadSettings.
-  - `useGnssMonitor`: 18 tests — initial state, handleGnssEvent,
-    resetGnss, start/stopMonitor, individual setters.
-  - `useRecordingEventHandlers`: 31 tests — the 5 factory functions
-    (location / duration / state / saved / error).
-  - `useRecordingControls`: 18 tests — handleStart / handleStop, the
-    1s fallback, the 15s hard fallback, error revert paths.
+- **Stores** (TS):
+  - `recordingStore`: event reducers (location / duration / state /
+    saved / error / gnss), `syncFromNative`, `handleStart` /
+    `handleStop` with the 1 s soft + 15 s hard fallbacks, the permission
+    flow, and the start-generation race guard.
+  - `settingsStore`: the `SETTINGS_SPEC` table (14 settings), generic
+    `toggle` / `step` / `set` actions, the lock-while-recording check,
+    the U15 re-entrancy guard, revert-on-error, and `loadAll`.
 - **Components** (TS): all 13 presentational components have rendering
   tests — StartStopButton, ToggleRow, StepperRow, FilterSettingGroup,
   BigStat, Divider, GnssPill, SavedCard (incl. `selectPaceTimeMs`),
@@ -185,7 +179,7 @@ with 7-day retention so they can be downloaded from the Actions tab.
 - **`App.tsx`** — heavily dependent on the native GpsRecorder module,
   runs many async mount effects (subscribe, poll state, load settings),
   uses SafeAreaView + AppState listener. Brittle to test in JSDOM.
-  The hook tests already cover the logic; the component tests cover
+  The store tests already cover the logic; the component tests cover
   the presentational layer.
 - **Instrumented tests** (real device / emulator) — not added because
   they require an Android emulator in CI, which is much heavier than

@@ -5,11 +5,11 @@ and saves them as `.gpx` files to the public `Downloads/trck/` folder.
 
 > Release APKs are built and **auto-published** by GitHub Actions on every
 > push to `main`. Download the freshest build from the
-> [Releases page](https://github.com/nikitastaf1996/symmetrical-goggles/releases/tag/latest) —
+> [Releases page](https://github.com/nikitastaf1996/trck/releases/tag/latest) —
 > or use the stable URL for one-click access:
 >
 > ```
-> https://github.com/nikitastaf1996/symmetrical-goggles/releases/download/latest/trck-latest.apk
+> https://github.com/nikitastaf1996/trck/releases/download/latest/trck-latest.apk
 > ```
 >
 > See [`AGENTS.md`](./AGENTS.md) for the full build workflow.
@@ -38,23 +38,23 @@ and saves them as `.gpx` files to the public `Downloads/trck/` folder.
 
 ## Current status
 
-**v1.3.1** — fully refactored. Every source file is under 500 lines.
+**v1.4.0** — JS state collapsed into two Zustand stores.
 APKs are built and auto-published by GitHub Actions on every push to
 `main`; the latest build is always available at the stable URL
-[`…/releases/download/latest/trck-latest.apk`](https://github.com/nikitastaf1996/symmetrical-goggles/releases/download/latest/trck-latest.apk).
+[`…/releases/download/latest/trck-latest.apk`](https://github.com/nikitastaf1996/trck/releases/download/latest/trck-latest.apk).
 Workflow artifacts (for older builds and Gradle build logs) live on the
-[Actions tab](https://github.com/nikitastaf1996/symmetrical-goggles/actions).
+[Actions tab](https://github.com/nikitastaf1996/trck/actions).
 
 | Metric | Value |
 |---|---|
-| `versionCode` | 5 |
-| `versionName` | 1.3.1 |
+| `versionCode` | 6 |
+| `versionName` | 1.4.0 |
 | APK size | ~24 MB (varies slightly per build) |
 | TypeScript tests | see TESTING.md |
 | Kotlin files | 26 |
 | TypeScript files | see `src/` |
 
-### What was refactored (v1.4.0 — JS state architecture)
+### v1.4.0 — JS state architecture
 
 The JS side previously smeared recording state across `App.tsx` + four
 hooks (`useSettings`, `usePermissions`, `useGnssMonitor`,
@@ -81,7 +81,7 @@ sharing mutable state through back-references. See
 **Easiest — direct download (always freshest APK):**
 
 1. Download
-   [`trck-latest.apk`](https://github.com/nikitastaf1996/symmetrical-goggles/releases/download/latest/trck-latest.apk)
+   [`trck-latest.apk`](https://github.com/nikitastaf1996/trck/releases/download/latest/trck-latest.apk)
    directly — this URL always serves the most recent build from `main`.
 2. Transfer the `.apk` to your Android phone (or download it directly on
    the phone).
@@ -93,14 +93,14 @@ sharing mutable state through back-references. See
 
 **Alternative — browse all releases:**
 
-1. Go to the [Releases page](https://github.com/nikitastaf1996/symmetrical-goggles/releases).
+1. Go to the [Releases page](https://github.com/nikitastaf1996/trck/releases).
 2. Open the **Latest Build** prerelease (or any older versioned release).
 3. Download the `trck-latest.apk` (or `trck-vX.Y.Z.apk`) asset.
 4. Continue from step 3 above.
 
 **For build debugging or older APKs:**
 
-1. Go to the [Actions tab](https://github.com/nikitastaf1996/symmetrical-goggles/actions).
+1. Go to the [Actions tab](https://github.com/nikitastaf1996/trck/actions).
 2. Click any past **Build APK** run.
 3. Scroll to the bottom — **Artifacts** section.
 4. Click `trck-apk` to download a `.zip` containing the APK, or
@@ -113,7 +113,7 @@ GPX files will appear under `Downloads/trck/`.
 The canonical build path is GitHub Actions — see
 [`AGENTS.md`](./AGENTS.md) for the full workflow. Every push to `main`
 triggers a fresh release-APK build that is then **auto-published** to
-the rolling [`latest` prerelease](https://github.com/nikitastaf1996/symmetrical-goggles/releases/tag/latest)
+the rolling [`latest` prerelease](https://github.com/nikitastaf1996/trck/releases/tag/latest)
 so the stable URL (`…/releases/download/latest/trck-latest.apk`)
 always points at the freshest APK. Workflow artifacts (`trck-apk`,
 `build-log`) are also uploaded with 30-day / 7-day retention for build
